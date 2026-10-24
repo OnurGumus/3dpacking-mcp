@@ -40,6 +40,43 @@ const MAX_BODY_BYTES = 1 * 1024 * 1024;
 const RESOURCE_METADATA =
   process.env.MCP_RESOURCE_METADATA_URL?.trim() || "https://3dpack.ing/.well-known/oauth-protected-resource/mcp";
 
+/**
+ * Browser origins allowed to call the MCP path. A request with no Origin is a
+ * server-to-server call -- Claude's and ChatGPT's connectors both come from their
+ * clouds without one -- and always passes; only a browser names an origin.
+ *
+ * The MCP transport spec asks servers to validate Origin, and Claude's directory review
+ * checks for a 403 on a foreign one. CORS stays `*` so a refused page still gets a
+ * readable error instead of an opaque network failure. Localhost is in for the MCP
+ * Inspector; MCP_ALLOWED_ORIGINS adds hosts (comma-separated) without a rebuild, for the
+ * day a browser-based client we never heard of turns up in the log as `origin=`.
+ */
+const ALLOWED_ORIGIN_HOSTS = [
+  "3dpack.ing",
+  "claude.ai",
+  "claude.com",
+  "anthropic.com",
+  "chatgpt.com",
+  "openai.com",
+  ...(process.env.MCP_ALLOWED_ORIGINS || "")
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean),
+];
+
+function originAllowed(origin) {
+  if (origin === undefined) return true;
+  let u;
+  try {
+    u = new URL(origin);
+  } catch {
+    return false;
+  }
+  const host = u.hostname.toLowerCase();
+  if (host === "localhost" || host === "127.0.0.1" || host === "[::1]") return true;
+  return u.protocol === "https:" && ALLOWED_ORIGIN_HOSTS.some((h) => host === h || host.endsWith("." + h));
+}
+
 /** sessionId -> { transport, lastSeen, who } */
 const sessions = new Map();
 
@@ -176,6 +213,12 @@ const http = createHttpServer(async (req, res) => {
 
   const sessionId = req.headers["mcp-session-id"];
   const line = logRequest(req, res);
+
+  if (!originAllowed(req.headers.origin)) {
+    line.client = `origin=${req.headers.origin}`.slice(0, 80);
+    jsonRpcError(res, 403, -32000, `Origin ${req.headers.origin} is not allowed to call this server.`);
+    return;
+  }
 
   try {
     if (req.method === "POST") {
