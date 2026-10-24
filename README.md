@@ -115,7 +115,7 @@ Things it understands:
 
 ```
 Pack 50 boxes of 60x40x30 cm into a 20ft container
-Load 100 fragile items 80x60x40cm, max stack 3, into a 40ft high cube
+Load 30 fragile boxes 80x60x40cm, max stack 3, into a 20ft container
 Ship mixed pallets: 10x euro pallets, 15x US pallets, best container mix
 Ship 24 pcs 200.3x120.2x100.2 cm (non-tiltable), optimal mix of 40ft and 20ft
 ```
