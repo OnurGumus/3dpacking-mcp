@@ -130,9 +130,15 @@ function renderSuccess(data, { truncated }, credentials, noticeState, keySetup) 
     return lines.join("\n");
   }
 
-  const verdict = data.everythingFits
-    ? `Everything fits: ${data.containersUsed} container${data.containersUsed === 1 ? "" : "s"}.`
-    : `${data.unpacked.total} item${data.unpacked.total === 1 ? "" : "s"} did not fit into ${data.containersUsed} container${data.containersUsed === 1 ? "" : "s"}.`;
+  const containersText = `${data.containersUsed} container${data.containersUsed === 1 ? "" : "s"}`;
+  const loaded = data.containers.reduce((n, c) => n + (c.itemsLoaded ?? 0), 0);
+  const verdict = data.maxMode
+    ? `At most ${loaded} item${loaded === 1 ? "" : "s"} fit in ${containersText}. This was a "how many fit" run: ` +
+      "the solver filled the space instead of packing a fixed quantity, so it reports no leftovers. " +
+      "If the user named a quantity, compare it with this number."
+    : data.everythingFits
+      ? `Everything fits: ${containersText}.`
+      : `${data.unpacked.total} item${data.unpacked.total === 1 ? "" : "s"} did not fit into ${containersText}.`;
   lines.push(verdict, "");
 
   for (const c of data.containers) {

@@ -226,7 +226,10 @@ export function summarise(payload) {
     // exactly this. Sending the redirect target saves every caller a hop, and means
     // a link pasted into a chat resolves without one.
     resultUrl: normaliseResultUrl(payload.linkToResult),
-    everythingFits: unpackedTotal === 0 && containers.length > 0,
+    // A "how many fit" run fills the space rather than packing an order, and reports no
+    // leftovers whatever was asked for -- so an empty list there is not "everything fits".
+    maxMode: payload.quantityMode === "max",
+    everythingFits: unpackedTotal === 0 && containers.length > 0 && payload.quantityMode !== "max",
     plan: planForView(containers),
   };
 }
