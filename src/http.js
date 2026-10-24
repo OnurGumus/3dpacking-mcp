@@ -40,8 +40,59 @@ const MAX_BODY_BYTES = 1 * 1024 * 1024;
 const RESOURCE_METADATA =
   process.env.MCP_RESOURCE_METADATA_URL?.trim() || "https://3dpack.ing/.well-known/oauth-protected-resource/mcp";
 
-/** sessionId -> { transport, lastSeen } */
+/** sessionId -> { transport, lastSeen, who } */
 const sessions = new Map();
+
+/**
+ * One line per request to the MCP path: what was asked, how it ended, and who asked.
+ *
+ * Without it this process printed nothing after startup, and "an assistant signed in
+ * and then never used it" could not be told apart from "it called and got refused" --
+ * the site sees a key minted at sign-in and then only the packs, never the connect
+ * and tool-list traffic in between. Keys never go in the line; the account name does,
+ * because which account is the whole question.
+ */
+function rpcSummary(body) {
+  const one = (m) => {
+    if (!m || typeof m.method !== "string") return "response";
+    return m.method === "tools/call" && m.params?.name ? `tools/call:${m.params.name}` : m.method;
+  };
+  if (Array.isArray(body)) return body.map(one).join(",") || "-";
+  return body === undefined ? "-" : one(body);
+}
+
+function whoFrom(credentials, clientInfo) {
+  const client = clientInfo?.name ? `${clientInfo.name}/${clientInfo.version ?? "?"}` : undefined;
+  return { auth: credentials.auth, user: credentials.isDemo ? "demo" : credentials.username, client };
+}
+
+function logRequest(req, res) {
+  const line = {
+    rpc: "-",
+    auth: "none",
+    user: "-",
+    client: (req.headers["user-agent"] || "-").toString().slice(0, 60),
+    session: (req.headers["mcp-session-id"] || "-").toString().slice(0, 8),
+  };
+  let done = false;
+  const write = () => {
+    if (done) return;
+    done = true;
+    console.log(
+      `mcp ${req.method} ${line.rpc} ${res.statusCode} auth=${line.auth} user=${line.user} client=${JSON.stringify(line.client)} session=${line.session}`,
+    );
+  };
+  res.on("finish", write);
+  res.on("close", write);
+  return line;
+}
+
+function noteWho(line, who) {
+  if (!who) return;
+  line.auth = who.auth;
+  line.user = who.user;
+  if (who.client) line.client = who.client;
+}
 
 function touch(sessionId) {
   const entry = sessions.get(sessionId);
@@ -124,6 +175,7 @@ const http = createHttpServer(async (req, res) => {
   }
 
   const sessionId = req.headers["mcp-session-id"];
+  const line = logRequest(req, res);
 
   try {
     if (req.method === "POST") {
@@ -135,9 +187,11 @@ const http = createHttpServer(async (req, res) => {
         jsonRpcError(res, 400, -32700, "Parse error: body is not valid JSON");
         return;
       }
+      line.rpc = rpcSummary(body);
 
       if (sessionId && sessions.has(sessionId)) {
         touch(sessionId);
+        noteWho(line, sessions.get(sessionId).who);
         await sessions.get(sessionId).transport.handleRequest(req, res, body);
         return;
       }
@@ -147,6 +201,8 @@ const http = createHttpServer(async (req, res) => {
         // Every later call on this session uses them, which is what makes the session
         // worth having: a hosted endpoint otherwise has no idea who is calling.
         const credentials = credentialsFromConfig(url.searchParams, req.headers);
+        const who = credentials.anonymous ? undefined : whoFrom(credentials, body.params?.clientInfo);
+        noteWho(line, who);
 
         // Nothing to say who is calling: ask the client to sign in. The 401 with
         // `resource_metadata` is the MCP authorization spec's cue -- Claude and
@@ -173,7 +229,10 @@ const http = createHttpServer(async (req, res) => {
 
         const transport = new StreamableHTTPServerTransport({
           sessionIdGenerator: () => randomUUID(),
-          onsessioninitialized: (id) => sessions.set(id, { transport, lastSeen: Date.now() }),
+          onsessioninitialized: (id) => {
+            sessions.set(id, { transport, lastSeen: Date.now(), who });
+            line.session = id.slice(0, 8);
+          },
         });
 
         transport.onclose = () => {
@@ -211,6 +270,7 @@ const http = createHttpServer(async (req, res) => {
         return;
       }
       touch(sessionId);
+      noteWho(line, sessions.get(sessionId).who);
       await sessions.get(sessionId).transport.handleRequest(req, res);
       return;
     }
