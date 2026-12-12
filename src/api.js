@@ -242,6 +242,9 @@ export function summarise(payload) {
     // front wall first). Asked against loaded per section is what lets a shipper check
     // the plan against their own packing list, PO by PO.
     sections: Array.isArray(payload.sections) ? payload.sections : null,
+    // Rows the site could not place in a section because the list gave no Division,
+    // DC or PO for them. They are loaded together at the doors, never guessed.
+    sectionsUnkeyed: Array.isArray(payload.sectionsUnkeyed) ? payload.sectionsUnkeyed : [],
     everythingFits: unpackedTotal === 0 && containers.length > 0 && payload.quantityMode !== "max",
     plan: planForView(containers),
   };

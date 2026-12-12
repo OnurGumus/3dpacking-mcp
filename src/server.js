@@ -167,6 +167,11 @@ function renderSuccess(data, { truncated }, credentials, noticeState, keySetup) 
       const short = sec.loaded < sec.asked ? ` -- ${sec.asked - sec.loaded} not loaded` : "";
       lines.push(`  ${sec.order}. ${names}: ${sec.loaded} of ${sec.asked} cartons${short}`);
     }
+    if (data.sectionsUnkeyed?.length) {
+      lines.push(
+        `  Not sorted into a section, because the list gave no Division, DC or PO for them; loaded together at the doors: ${data.sectionsUnkeyed.join(", ")}`,
+      );
+    }
     lines.push("");
   }
 
