@@ -26,7 +26,9 @@ export const SIGNUP_URL = "https://3dpack.ing/login";
 export const DEMO_CREDENTIALS = { apiKey: "test", username: "test" };
 
 /** The prompt is truncated server-side at this length; do it here so we can say so. */
-const MAX_PROMPT = 4000;
+// 12,000 since Dec 2026, in step with the site (`AICalculation.MaxPromptChars`): a
+// retail packing list in sections, one line per PO, ran past the old 4,000.
+export const MAX_PROMPT = 12000;
 
 /**
  * Credentials from the environment, falling back to the published demo pair.
@@ -229,6 +231,10 @@ export function summarise(payload) {
     // A "how many fit" run fills the space rather than packing an order, and reports no
     // leftovers whatever was asked for -- so an empty list there is not "everything fits".
     maxMode: payload.quantityMode === "max",
+    // Present only when the site solved the load in sections (one block per priority,
+    // front wall first). Asked against loaded per section is what lets a shipper check
+    // the plan against their own packing list, PO by PO.
+    sections: Array.isArray(payload.sections) ? payload.sections : null,
     everythingFits: unpackedTotal === 0 && containers.length > 0 && payload.quantityMode !== "max",
     plan: planForView(containers),
   };

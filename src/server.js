@@ -21,7 +21,7 @@ import {
   ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 
-import { pack, SIGNUP_URL, UPGRADE_URL } from "./api.js";
+import { pack, SIGNUP_URL, UPGRADE_URL, MAX_PROMPT } from "./api.js";
 import { VIEW_LISTING, VIEW_URI, isViewUri, viewContents } from "./view.js";
 
 /**
@@ -95,7 +95,7 @@ export const PACK_TOOL = {
           'Examples: "Pack 50 boxes of 60x40x30 cm into a 20ft container"; ' +
           '"Load 30 fragile boxes 80x60x40cm, max stack 3, into a 20ft container"; ' +
           '"Ship mixed pallets: 10x euro pallets, 15x US pallets, best container mix". ' +
-          "Truncated at 4000 characters.",
+          `Truncated at ${MAX_PROMPT} characters.`,
       },
       speed: {
         type: "string",
@@ -160,6 +160,16 @@ function renderSuccess(data, { truncated }, credentials, noticeState, keySetup) 
     lines.push("");
   }
 
+  if (data.sections?.length) {
+    lines.push("Loaded in sections, front wall to doors (each section is its own block; nothing is mixed between them):");
+    for (const sec of data.sections) {
+      const names = (sec.items ?? []).join(", ");
+      const short = sec.loaded < sec.asked ? ` -- ${sec.asked - sec.loaded} not loaded` : "";
+      lines.push(`  ${sec.order}. ${names}: ${sec.loaded} of ${sec.asked} cartons${short}`);
+    }
+    lines.push("");
+  }
+
   if (data.unpacked.total > 0) {
     const b = Object.entries(data.unpacked.breakdown ?? {});
     if (b.length) lines.push(`Did not fit: ${b.map(([k, v]) => `${v}x ${k}`).join(", ")}`, "");
@@ -171,7 +181,7 @@ function renderSuccess(data, { truncated }, credentials, noticeState, keySetup) 
   }
 
   if (truncated) {
-    lines.push("", "Note: the description was longer than 4000 characters and was truncated.");
+    lines.push("", `Note: the description was longer than ${MAX_PROMPT} characters and was truncated, so anything after that point was not planned.`);
   }
 
   // Said once per session, not once per call. The demo account is real and shared,
