@@ -189,7 +189,14 @@ export function classifyFailure(status, body) {
  * is kept because "5 gaps" is worth knowing; the geometry is not.
  */
 function summariseContainer(container, index) {
-  const dims = container.containerDims ?? {};
+  // `containerDims` is in the request's own (finer) unit, which the API did not name
+  // until Dec 2026, so an inch list printed a 40' HC as "473.7 x 92.5 x 106 cm".
+  // `containerDimsCm` is always centimetres; the fallback converts when the unit is
+  // named and otherwise prints nothing rather than a number with the wrong label.
+  const perCm = { mm: 0.1, cm: 1, m: 100, in: 2.54, ft: 30.48 }[container.dimensionUnit];
+  const raw = container.containerDims ?? {};
+  const dims = container.containerDimsCm
+    ?? (perCm ? { length: raw.length * perCm, width: raw.width * perCm, height: raw.height * perCm } : {});
   const round = (n) => (typeof n === "number" ? Math.round(n * 10) / 10 : null);
 
   return {
