@@ -111,10 +111,16 @@ anything top-heavy — and use 100 when every stacked box has to sit fully suppo
 is the one constraint the prompt cannot carry, because it governs how the solver stacks
 rather than what is being shipped, and a higher value fits fewer items.
 
+Use **self-stack only** when only boxes from the same input row may go on top.
+Add **keep at bottom as a group** to start each stack on the floor. Keep separate
+rows on separate lines even when their dimensions match. Plain **keep at bottom**
+puts every box on the floor. **Non-stackable** alone allows nothing on top.
+
 Things it understands:
 
 ```
 Pack 50 boxes of 60x40x30 cm into a 20ft container
+Load 12 crates 100x80x60 cm, self-stack only, keep at bottom as a group, max 2 high, in a 20ft container
 Load 30 fragile boxes 80x60x40cm, max stack 3, into a 20ft container
 Ship mixed pallets: 10x euro pallets, 15x US pallets, best container mix
 Ship 24 pcs 200.3x120.2x100.2 cm (non-tiltable), optimal mix of 40ft and 20ft

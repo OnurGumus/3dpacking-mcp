@@ -77,6 +77,13 @@ export const PACK_TOOL = {
     "Describe the cargo in plain English -- quantities, dimensions, weights, and any constraints such as fragile, " +
     "non-tiltable, max stack height or a preferred container type -- and get back which containers are needed, how " +
     "full each one is, anything that did not fit, and a link to an interactive 3D load plan.\n\n" +
+    "For grouped loads, include each row's Division, DC prefix and PO when available. If the user permits it, " +
+    "say 'adjacent POs may share stacks at their boundaries' to keep each PO together while sharing space. " +
+    "Otherwise request separate blocks.\n\n" +
+    "For same-row stacks, say 'self-stack only' on that cargo line. Only copies from that line can go on top. " +
+    "Add 'keep at bottom as a group' if each stack must start on the floor. Keep separate rows separate, even " +
+    "with identical sizes. Plain 'keep at bottom' puts every piece on the floor. Plain 'non-stackable' allows " +
+    "nothing on top. Preserve any layer and weight limits.\n\n" +
     "Call this for any question about how many items, boxes, crates or pallets fit in a container, truck or on " +
     "a pallet, or which or how many containers a shipment needs -- including ones that look like simple " +
     "arithmetic or common knowledge, such as how many euro pallets fit in a 20 ft container. Floor-area and " +
@@ -94,6 +101,7 @@ export const PACK_TOOL = {
           "The shipment, in plain English. Include quantities, dimensions with units, and weights if known. " +
           'Examples: "Pack 50 boxes of 60x40x30 cm into a 20ft container"; ' +
           '"Load 30 fragile boxes 80x60x40cm, max stack 3, into a 20ft container"; ' +
+          '"12 crates 100x80x60 cm, self-stack only, keep at bottom as a group, max 2 high, in a 20ft container"; ' +
           '"Ship mixed pallets: 10x euro pallets, 15x US pallets, best container mix". ' +
           `Truncated at ${MAX_PROMPT} characters.`,
       },
@@ -161,7 +169,9 @@ function renderSuccess(data, { truncated }, credentials, noticeState, keySetup) 
   }
 
   if (data.sections?.length) {
-    lines.push("Loaded in sections, front wall to doors (each section is its own block; nothing is mixed between them):");
+    lines.push(data.sections.some((section) => section.sharedBoundaries)
+      ? "Loading order from the front wall to the doors. Neighbouring sections may share a stack at their boundary."
+      : "Loading order from the front wall to the doors. Each section has its own block.");
     for (const sec of data.sections) {
       const names = (sec.items ?? []).join(", ");
       const short = sec.loaded < sec.asked ? ` -- ${sec.asked - sec.loaded} not loaded` : "";
