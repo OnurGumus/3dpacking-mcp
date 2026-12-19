@@ -309,7 +309,7 @@ function failureIsFault(kind) {
  * instance for that reason -- a hosted endpoint sharing it across callers would tell
  * the second caller about a demo notice the first one already saw.
  */
-export function createServer(credentials, keySetup = KEY_SETUP_ENV, via = "mcp-local") {
+export function createServer(credentials, keySetup = KEY_SETUP_ENV, via = "mcp-local", writeToolOutcome) {
   const server = new Server(SERVER_INFO, { capabilities: { tools: {}, resources: {} } });
   const noticeState = { given: false };
 
@@ -323,20 +323,24 @@ export function createServer(credentials, keySetup = KEY_SETUP_ENV, via = "mcp-l
   });
 
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
-    if (request.params.name !== PACK_TOOL.name) {
-      return {
-        isError: true,
-        content: [{ type: "text", text: `Unknown tool: ${request.params.name}` }],
-      };
-    }
-
-    const { prompt, speed, stability } = request.params.arguments ?? {};
+    const startedAt = performance.now();
+    let outcome = "error";
+    let errorKind = "unexpected_error";
 
     try {
+      if (request.params.name !== PACK_TOOL.name) {
+        errorKind = "unknown_tool";
+        return {
+          isError: true,
+          content: [{ type: "text", text: `Unknown tool: ${request.params.name}` }],
+        };
+      }
+
+      const { prompt, speed, stability } = request.params.arguments ?? {};
       const result = await pack({ prompt, speed, stability, credentials, client: server.getClientVersion(), via });
 
       if (result.ok) {
-        return {
+        const reply = {
           content: [{ type: "text", text: renderSuccess(result.data, result, credentials, noticeState, keySetup) }],
           // For the 3D view only. `_meta` reaches the view and not the model --
           // `structuredContent` would reach both, and a large load's placements are
@@ -346,13 +350,19 @@ export function createServer(credentials, keySetup = KEY_SETUP_ENV, via = "mcp-l
             ...(result.data.plan ? { "ing.3dpack/plan": result.data.plan } : {}),
           },
         };
+        outcome = "success";
+        errorKind = null;
+        return reply;
       }
 
       // A plan limit is reported as ordinary content, not `isError`. It is a true and
       // actionable answer, and flagging it as an error is what makes an assistant
       // apologise for the service instead of relaying the offer.
       const isError = failureIsFault(result.failure.kind);
-      return { isError, content: [{ type: "text", text: renderFailure(result.failure, credentials, keySetup) }] };
+      const reply = { isError, content: [{ type: "text", text: renderFailure(result.failure, credentials, keySetup) }] };
+      outcome = isError ? "error" : "rejected";
+      errorKind = result.failure.kind;
+      return reply;
     } catch (error) {
       return {
         isError: true,
@@ -363,6 +373,20 @@ export function createServer(credentials, keySetup = KEY_SETUP_ENV, via = "mcp-l
           },
         ],
       };
+    } finally {
+      if (writeToolOutcome) {
+        try {
+          writeToolOutcome({
+            event: "mcp_tool_outcome",
+            tool: request.params.name === PACK_TOOL.name ? PACK_TOOL.name : "unknown",
+            outcome,
+            error_kind: errorKind,
+            duration_ms: Math.round(performance.now() - startedAt),
+          });
+        } catch {
+          // Telemetry must not change the tool result.
+        }
+      }
     }
   });
 
